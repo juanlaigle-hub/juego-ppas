@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>PPAS · Juego de la Planta Piloto</title>
+  <meta name="description" content="Juego educativo en primera persona ambientado en la Planta Piloto de Alimentos Sociales de la UNRN (Villa Regina). Tareas de Ingeniería en Alimentos e Ingeniería en Biotecnología." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍎</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="scoreCard" class="card">
+      <div class="who" id="hudName">Estudiante</div>
+      <div class="big"><span id="hudScore">0</span><small> / <span id="hudMax">0</span> pts</small></div>
+      <div class="bar"><div id="hudBar"></div></div>
+      <div class="sub"><span id="hudDone">0</span> de <span id="hudTotal">0</span> tareas</div>
+    </div>
+    <div id="objectives" class="card">
+      <div class="objHead"><b>Tareas</b><button id="objToggle" title="Mostrar u ocultar (T)">▾</button></div>
+      <ul id="objList"></ul>
+    </div>
+    <div id="topRight">
+      <canvas id="minimap" width="200" height="150"></canvas>
+      <button id="camBtn" class="pill" title="Cambiar cámara (C)">🎥 <span id="camName">Ojos</span> · C</button>
+    </div>
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <!-- Controles táctiles -->
+  <div id="touch" class="hidden">
+    <div id="joy"><div id="knob"></div></div>
+    <div id="touchBtns">
+      <button id="tCam">🎥</button>
+      <button id="tMenu">☰</button>
+      <button id="tUse" class="use">Usar</button>
+    </div>
+  </div>
+
+  <!-- Pantalla de inicio -->
+  <div id="start" class="overlay">
+    <div class="panel intro">
+      <div class="logo">🍎🧪</div>
+      <h1>Planta Piloto de Alimentos Sociales</h1>
+      <p class="lead">UNRN · Sede Alto Valle y Valle Medio · Villa Regina</p>
+      <p>Recorré la planta en primera persona y completá las tareas de cada sector: recepción de materia prima, laboratorio, planta de sidra, línea de secos, deshidratado, biotecnología del orujo y panel sensorial. Cada respuesta correcta suma puntos.</p>
+      <div class="tags"><span class="tag alim">Ing. en Alimentos</span><span class="tag bio">Ing. en Biotecnología</span></div>
+      <label class="field">Tu nombre
+        <input id="nameInput" maxlength="40" placeholder="Nombre y apellido" autocomplete="off" />
+      </label>
+      <button id="startBtn" class="primary">Entrar a la planta</button>
+      <div id="resumeNote" class="note hidden"></div>
+      <div class="controls">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse · <kbd>Shift</kbd> correr</div>
+        <div>Mouse: mirar · <kbd>E</kbd> o click: usar equipo</div>
+        <div><kbd>C</kbd> cambiar cámara · <kbd>T</kbd> lista de tareas · <kbd>Esc</kbd> pausa</div>
+      </div>
+      <p class="fine">Juego didáctico. La disposición de los equipos es una recreación libre inspirada en la planta; las fórmulas y especificaciones son ejemplos de práctica.</p>
+    </div>
+  </div>
+
+  <!-- Pausa -->
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h2>Pausa</h2>
+      <p>Hacé click en <b>Continuar</b> para volver a la planta.</p>
+      <button id="resumeBtn" class="primary">Continuar</button>
+      <div class="row">
+        <button id="camPauseBtn">🎥 Cambiar cámara</button>
+        <button id="scoresBtn">🏆 Mejores puntajes</button>
+      </div>
+      <div class="controls">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse · <kbd>Shift</kbd> correr · <kbd>E</kbd> usar</div>
+        <div><kbd>C</kbd> cámara: ojos → tercera persona → vista aérea</div>
+      </div>
+      <button id="resetBtn" class="danger">Reiniciar partida</button>
+    </div>
+  </div>
+
+  <!-- Tarea -->
+  <div id="task" class="overlay hidden">
+    <div class="panel taskPanel">
+      <div class="taskHead">
+        <div>
+          <div class="zone" id="tZone"></div>
+          <h2 id="tName"></h2>
+          <div class="tags" id="tTags"></div>
+        </div>
+        <button id="tClose" class="x" title="Cerrar">✕</button>
+      </div>
+      <div id="tIntro" class="introTxt"></div>
+      <div class="stepBar"><span id="tStep"></span><span id="tPts"></span></div>
+      <div id="tQ" class="question"></div>
+      <div id="tBody"></div>
+      <div id="tFeedback" class="feedback hidden"></div>
+      <div class="taskFoot">
+        <button id="tCheck" class="primary">Comprobar</button>
+        <button id="tNext" class="primary hidden">Siguiente</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final -->
+  <div id="final" class="overlay hidden">
+    <div class="panel">
+      <div class="logo">🏅</div>
+      <h2 id="fTitle">¡Recorrido completo!</h2>
+      <p id="fText"></p>
+      <div id="fBreak"></div>
+      <div class="row">
+        <button id="certBtn" class="primary">Descargar certificado</button>
+        <button id="fContinue">Seguir recorriendo</button>
+      </div>
+      <button id="fAgain">Jugar de nuevo</button>
+    </div>
+  </div>
+
+  <!-- Puntajes -->
+  <div id="scores" class="overlay hidden">
+    <div class="panel">
+      <h2>🏆 Mejores puntajes en este dispositivo</h2>
+      <ol id="scoreList"></ol>
+      <button id="scoresClose" class="primary">Volver</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
