@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PPAS · Verificar resultados</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    html, body { overflow: auto; background: #eef3f0; }
+    main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+    h1 { color: var(--green-d); margin: 0 0 4px; font-size: 24px; }
+    p { color: var(--muted); }
+    textarea { width: 100%; min-height: 200px; font: 13px ui-monospace, monospace; padding: 12px; border-radius: 10px; border: 1px solid #c9d3ce; }
+    .res { margin-top: 18px; background: #fff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+    .ok { color: var(--ok); font-weight: 700; }
+    .bad { color: var(--bad); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #edf1ef; }
+    th { color: var(--muted); font-weight: 600; }
+    td.n { text-align: right; white-space: nowrap; }
+    .bar { margin-top: 10px; }
+    #all { margin-top: 26px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Verificar resultados del juego PPAS</h1>
+    <p>Pegá el resultado que entregó cada estudiante (uno o varios, uno debajo del otro). La página comprueba el código de verificación y muestra el detalle. Nada se envía a ningún servidor.</p>
+    <textarea id="in" placeholder="PPAS · Juego de la Planta Piloto · Resultado&#10;Nombre: …&#10;…&#10;Código de verificación: XXXX-XXXX&#10;Datos: …"></textarea>
+    <div class="row" style="justify-content:flex-start">
+      <button id="go" class="primary">Verificar</button>
+      <button id="csv">Descargar planilla (CSV)</button>
+    </div>
+    <div id="out"></div>
+  </main>
+  <script type="module">
+    import { verify } from './js/verif.js';
+    import { STATIONS, POINTS } from './js/tasks.js';
+    const MAX = Object.fromEntries(STATIONS.map((s) => [s.id, s.build().reduce((a, st) => a + POINTS[st.type], 0)]));
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    let rows = [];
+    function blocks(text) {
+      return text.split(/(?=PPAS · Juego de la Planta Piloto · Resultado)/).map((b) => b.trim()).filter(Boolean);
+    }
+    document.getElementById('go').onclick = () => {
+      const out = document.getElementById('out');
+      out.innerHTML = '';
+      rows = [];
+      const bs = blocks(document.getElementById('in').value);
+      if (!bs.length) { out.innerHTML = '<div class="res">No hay nada para verificar.</div>'; return; }
+      for (const b of bs) {
+        const v = verify(b);
+        const div = document.createElement('div');
+        div.className = 'res';
+        if (!v.rec) { div.innerHTML = `<span class="bad">✗ ${esc(v.error)}</span>`; out.appendChild(div); continue; }
+        const r = v.rec;
+        rows.push({ valido: v.ok, ...r });
+        const detail = STATIONS.map((st) => {
+          const x = r.r[st.id];
+          const marks = x ? x[1].map((k) => (k === 1 ? '✓' : k === 2 ? '½' : '✗')).join(' ') : '—';
+          return `<tr><td>${esc(st.name)}</td><td class="n">${x ? x[0] : 0} / ${MAX[st.id]}</td><td>${marks}</td></tr>`;
+        }).join('');
+        div.innerHTML = `
+          <div>${v.ok ? '<span class="ok">✓ Código válido</span>' : '<span class="bad">✗ El código no coincide: el resultado fue modificado</span>'}</div>
+          <h3 style="margin:8px 0 2px">${esc(r.n)} · ${r.t} de ${r.m} pts (${Math.round((r.t / r.m) * 100)} %)</h3>
+          <div style="color:var(--muted);font-size:13px">${new Date(r.d).toLocaleString('es-AR')} · ${Object.keys(r.r).length} de ${STATIONS.length} tareas</div>
+          <table><tr><th>Tarea</th><th class="n">Puntos</th><th>Pasos (✓ primer intento, ½ segundo, ✗ no acertó)</th></tr>${detail}</table>`;
+        out.appendChild(div);
+      }
+      if (rows.length > 1) {
+        // qué pasos cuestan más en el grupo
+        const fails = {};
+        for (const r of rows.filter((x) => x.valido)) for (const st of STATIONS) {
+          const x = r.r[st.id];
+          if (x) fails[st.id] = (fails[st.id] || 0) + x[1].filter((k) => k !== 1).length;
+        }
+        const top = Object.entries(fails).sort((a, b) => b[1] - a[1]).slice(0, 5)
+          .map(([id, n]) => `<li>${esc(STATIONS.find((s) => s.id === id).name)}: ${n} pasos no resueltos al primer intento</li>`).join('');
+        const all = document.createElement('div');
+        all.className = 'res';
+        all.id = 'all';
+        all.innerHTML = `<b>Grupo: ${rows.length} resultados (${rows.filter((x) => x.valido).length} válidos)</b><p style="margin:6px 0">Tareas que más cuestan:</p><ol>${top}</ol>`;
+        out.prepend(all);
+      }
+    };
+    document.getElementById('csv').onclick = () => {
+      if (!rows.length) document.getElementById('go').click();
+      if (!rows.length) return;
+      const head = ['nombre', 'fecha', 'valido', 'puntaje', 'maximo', ...STATIONS.map((s) => s.id)];
+      const lines = [head.join(';')].concat(rows.map((r) => [r.n, new Date(r.d).toLocaleString('es-AR'), r.valido ? 'si' : 'NO', r.t, r.m, ...STATIONS.map((s) => (r.r[s.id] ? r.r[s.id][0] : ''))].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(';')));
+      const a = document.createElement('a');
+      a.download = 'resultados-ppas.csv';
+      a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+      a.click();
+    };
+  </script>
+</body>
+</html>

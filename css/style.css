@@ -134,3 +134,6 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; b
   #camBtn { display: none; }
   #prompt { bottom: 150px; }
 }
+
+.code { font: 600 14px ui-monospace, monospace; color: var(--green-d); background: #f2f7f4; border-radius: 8px; padding: 8px; margin: 8px 0; }
+button.wide { width: 100%; margin-bottom: 4px; }

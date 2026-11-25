@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from '../lib/RoomEnvironment.js';
 import { buildWorld, makeLabel, HALL } from './world.js';
 import { STATIONS, POINTS, ALIM, BIO, fmt } from './tasks.js';
+import { buildRecord, summaryText } from './verif.js';
 
 // ───────────────────────── Estado y persistencia ─────────────────────────
 const SAVE_KEY = 'ppas-juego-v1';
@@ -55,6 +56,22 @@ scene.add(sun, sun.target);
 const fill = new THREE.DirectionalLight(0xdfeaff, 0.35);
 fill.position.set(-12, 10, -8);
 scene.add(fill);
+
+// ── Calidad gráfica (alta: sombras y resolución completa; baja: para PC o celulares lentos) ──
+const QKEY = 'ppas-calidad';
+let quality = store.get(QKEY) || 'alta';
+function applyQuality(q) {
+  quality = q;
+  store.set(QKEY, q);
+  const hi = q === 'alta';
+  renderer.setPixelRatio(hi ? Math.min(devicePixelRatio, 2) : 1);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = hi;
+  sun.castShadow = hi;
+  scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+  const b = document.getElementById('qualityBtn');
+  if (b) b.textContent = `⚙️ Calidad: ${hi ? 'alta' : 'baja'}`;
+}
 
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400);
 const world = buildWorld(scene);
@@ -446,7 +463,7 @@ function openTask(st) {
   for (const k in keys) keys[k] = false;
   if (document.pointerLockElement) document.exitPointerLock();
   hide('touch');
-  T = { st, steps: st.build(), i: 0, pts: 0, tries: 0, sel: null, order: null };
+  T = { st, steps: st.build(), i: 0, pts: 0, tries: 0, sel: null, order: null, log: [] };
   $('tZone').textContent = st.zone;
   $('tName').textContent = st.name;
   $('tTags').innerHTML = careerTags(st);
@@ -454,12 +471,16 @@ function openTask(st) {
   show('task');
   renderStep();
 }
+// Reintentos: no en preguntas de 2 o 3 opciones (se acertaría por descarte);
+// en opción múltiple de 4 o más el segundo intento vale 30 %; en cálculo, orden y multi, 50 %.
+const canRetry = (step) => step.type !== 'choice' || step.options.length >= 4;
+const retryPts = (step) => Math.round(POINTS[step.type] * (step.type === 'choice' ? 0.3 : 0.5));
 function renderStep() {
   const step = T.steps[T.i];
   T.tries = 0;
   T.sel = step.type === 'multi' ? new Set() : null;
   $('tStep').textContent = `Paso ${T.i + 1} de ${T.steps.length}`;
-  $('tPts').textContent = `${T.pts} pts en esta tarea · este paso vale ${POINTS[step.type]}`;
+  $('tPts').textContent = `${T.pts} pts en esta tarea · este paso vale ${POINTS[step.type]}${canRetry(step) ? '' : ' · un solo intento'}`;
   $('tQ').textContent = step.q;
   hide('tFeedback');
   show('tCheck');
@@ -544,15 +565,16 @@ function check() {
   const fb = $('tFeedback');
   const full = POINTS[step.type];
   if (ok) {
-    const got = T.tries === 1 ? full : Math.round(full / 2);
+    const got = T.tries === 1 ? full : retryPts(step);
     T.pts += got;
+    T.log[T.i] = T.tries;
     fb.className = 'feedback ok';
     fb.innerHTML = `<b>¡Correcto! +${got} pts.</b> ${step.explain}`;
     markAnswer(step, true);
     finishStep();
-  } else if (T.tries === 1) {
+  } else if (T.tries === 1 && canRetry(step)) {
     fb.className = 'feedback retry';
-    fb.innerHTML = `<b>No es correcto.</b> Probá de nuevo: si acertás ahora sumás ${Math.round(full / 2)} pts.`;
+    fb.innerHTML = `<b>No es correcto.</b> Revisá tu razonamiento y probá de nuevo: si acertás ahora sumás ${retryPts(step)} pts.`;
     if (step.type === 'choice' && T.sel) { T.sel.el.classList.remove('sel'); T.sel.el.classList.add('wrong'); T.sel.el.disabled = true; T.sel = null; }
   } else {
     fb.className = 'feedback bad';
@@ -560,6 +582,7 @@ function check() {
     if (step.type === 'number') ans = `La respuesta era <b>${fmt(step.answer, 3)} ${step.unit || ''}</b>. `;
     if (step.type === 'order') ans = `Orden correcto: ${step.items.map((x, k) => `${k + 1}) ${x}`).join(' · ')}. `;
     fb.innerHTML = `<b>Incorrecto, 0 pts.</b> ${ans}${step.explain}`;
+    T.log[T.i] = 0;
     markAnswer(step, false);
     finishStep();
   }
@@ -593,7 +616,7 @@ function next() {
   const pts = T.pts;
   const prev = state.results[st.id];
   const improved = !prev || pts > prev.pts;
-  if (improved) state.results[st.id] = { pts, at: Date.now() };
+  if (improved) state.results[st.id] = { pts, at: Date.now(), log: T.log.slice() };
   save();
   closeTask();
   toast(
@@ -658,8 +681,28 @@ function showFinal() {
   $('fTitle').textContent = `¡Recorrido completo, ${state.name || 'colega'}!`;
   $('fText').innerHTML = `Obtuviste <b>${p} de ${MAX_TOTAL} puntos</b> (${Math.round((p / MAX_TOTAL) * 100)} %).<br>Nivel alcanzado: <b>${rank(p)}</b>`;
   $('fBreak').innerHTML = STATIONS.map((st) => `<div><span>${st.name}</span><b>${state.results[st.id]?.pts ?? 0}/${MAX[st.id]}</b></div>`).join('');
+  $('fCode').textContent = `Código de verificación: ${currentSummary().code}`;
   show('final');
 }
+// ── Resultado para el docente ──
+function currentSummary() {
+  return summaryText(buildRecord(state, STATIONS, MAX), STATIONS, MAX);
+}
+async function copySummary() {
+  const { text } = currentSummary();
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* sin permiso de portapapeles */ }
+  // además se descarga como archivo de texto, por si el portapapeles no está disponible
+  const a = document.createElement('a');
+  a.download = `resultado-ppas-${(state.name || 'estudiante').replace(/\s+/g, '-').toLowerCase()}.txt`;
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(copied ? 'Resultado copiado y descargado. Entregalo a tu docente.' : 'Resultado descargado. Entregalo a tu docente.');
+}
+$('sumBtn').onclick = copySummary;
+$('sumPauseBtn').onclick = copySummary;
+
 function recordScore() {
   const list = store.get(SCORES_KEY) || [];
   list.push({ name: state.name || 'Anónimo', pts: total(), at: Date.now() });
@@ -704,8 +747,10 @@ $('certBtn').onclick = () => {
   g.fillStyle = '#5b6b64';
   g.fillText('Ingeniería en Alimentos · Ingeniería en Biotecnología', 800, 790);
   g.fillText(new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), 800, 840);
-  g.font = '90px serif';
-  g.fillText('🍎🧪', 800, 960);
+  g.font = '22px ui-monospace, monospace';
+  g.fillText(`Código de verificación: ${currentSummary().code} · verificable en juanlaigle-hub.github.io/juego-ppas/verificar.html`, 800, 1000);
+  g.font = '70px serif';
+  g.fillText('🍎🧪', 800, 930);
   const a = document.createElement('a');
   a.download = `certificado-ppas-${(state.name || 'estudiante').replace(/\s+/g, '-').toLowerCase()}.png`;
   a.href = c.toDataURL('image/png');
@@ -768,6 +813,8 @@ $('startBtn').onclick = () => {
 $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
 $('resumeBtn').onclick = () => { hide('pause'); lock(); };
 $('camPauseBtn').onclick = () => { cycleCam(); };
+$('qualityBtn').onclick = () => applyQuality(quality === 'alta' ? 'baja' : 'alta');
+applyQuality(quality);
 
 refreshHUD();
 

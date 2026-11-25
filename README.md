@@ -38,9 +38,28 @@ Los valores numéricos se generan al azar cada vez que se abre una tarea, así c
 
 El progreso se guarda en el navegador del dispositivo.
 
+Reintentos: las preguntas de dos opciones tienen un solo intento. En las de cuatro opciones o más, el segundo intento vale 30 %; en cálculos, ordenamientos y selección múltiple, 50 %.
+
+## Para docentes: juntar los resultados
+
+1. Al terminar (o desde la pausa), cada estudiante toca **Resultado para el docente**. Se copia y se descarga un texto con su puntaje, el detalle de cada paso y un **código de verificación**.
+2. El estudiante lo entrega por el aula virtual o un formulario.
+3. El docente pega uno o varios resultados en **[verificar.html](https://juanlaigle-hub.github.io/juego-ppas/verificar.html)**. La página indica si cada código es válido, muestra qué tareas le cuestan más al grupo y descarga una planilla CSV.
+
+El código dificulta modificar el resultado a mano, pero no es infalible: todo corre en el navegador del estudiante. Sirve para evaluación formativa, no para un examen con nota.
+
 ## Editar las preguntas
 
 Todo el contenido didáctico está en [`js/tasks.js`](js/tasks.js). Cada estación tiene un `build()` que devuelve una lista de pasos de tipo `choice`, `multi`, `number` u `order`. La posición de cada estación (`pos: [x, z]`) corresponde a la planta 3D definida en [`js/world.js`](js/world.js).
+
+## Prueba automática
+
+`tests/partida.mjs` juega una partida completa en un navegador sin pantalla y comprueba el puntaje, la regla de reintentos, la pantalla final y el verificador:
+
+```bash
+python3 -m http.server 8765 &
+node tests/partida.mjs
+```
 
 ## Notas
 

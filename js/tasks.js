@@ -87,29 +87,42 @@ export const STATIONS = [
       'Llegó un camión con manzanas del Alto Valle para la sidra y los snacks, y bolsas de lentejas para el guiso. ' +
       'Antes de aceptar la mercadería hay que controlarla.',
     build: () => {
-      const n = rnd(0, 4) === 0 ? rnd(3, 5) : rnd(1, 3);
-      const def = (n / 20) * 100;
+      // Plan de muestreo por atributos acordado con el proveedor: n = 32, Ac = 3, Re = 4
+      const n = rnd(0, 2) === 0 ? rnd(4, 6) : rnd(0, 3);
+      const def = (n / 32) * 100;
       const brix = rnd(10.2, 13.8, 1);
-      const accept = def <= 10 && brix >= 11;
+      const accept = n <= 3 && brix >= 11;
       return [
         {
+          type: 'choice',
+          q: 'El camión trae 30 bins de manzana. ¿Cómo tomás la muestra para el control?',
+          options: [
+            { t: 'Al azar, de distintos bins y de distintas alturas de cada bin, según el plan de muestreo', ok: true },
+            { t: 'Las 5 manzanas de arriba del primer bin, que son las más fáciles de alcanzar', ok: false },
+            { t: 'Las que se ven más lindas, porque representan la calidad del productor', ok: false },
+            { t: 'No hace falta muestrear si el productor es conocido', ok: false },
+          ],
+          explain:
+            'Una muestra sirve solo si es aleatoria y representa todo el lote. El tamaño de muestra y el número de aceptación salen de un plan de muestreo por atributos (por ejemplo, ISO 2859-1), no de una cantidad elegida a ojo.',
+        },
+        {
           type: 'number',
-          q: `Tomaste una muestra de 20 manzanas y ${n} tienen golpes o podredumbre. ¿Qué porcentaje de defectos tiene el lote?`,
+          q: `El plan acordado con el proveedor indica inspeccionar 32 manzanas. Encontrás ${n} con golpes o podredumbre. ¿Qué porcentaje de la muestra es defectuoso?`,
           answer: def,
           tol: 0.01,
           unit: '%',
-          explain: `${n} / 20 × 100 = ${fmt(def)} %.`,
+          explain: `${n} / 32 × 100 = ${fmt(def)} %.`,
         },
         {
           type: 'choice',
-          q: `Con el refractómetro medís ${fmt(brix, 1)} °Brix. La especificación pide defectos ≤ 10 % y sólidos solubles ≥ 11 °Brix. ¿Qué hacés con el lote?`,
+          q: `El plan acepta el lote con 3 defectuosas o menos (y lo rechaza con 4 o más). Además se pide ≥ 11 °Brix y medís ${fmt(brix, 1)} °Brix. Encontraste ${n} defectuosas. ¿Qué hacés con el lote?`,
           options: [
             { t: 'Lo acepto', ok: accept },
             { t: 'Lo rechazo', ok: !accept },
           ],
           explain: accept
-            ? `Cumple ambas condiciones: ${fmt(def)} % ≤ 10 % y ${fmt(brix, 1)} °Brix ≥ 11.`
-            : `No cumple: ${def > 10 ? `defectos ${fmt(def)} % > 10 %` : ''}${def > 10 && brix < 11 ? ' y ' : ''}${brix < 11 ? `${fmt(brix, 1)} °Brix < 11` : ''}.`,
+            ? `Cumple: ${n} defectuosas ≤ 3 y ${fmt(brix, 1)} °Brix ≥ 11.`
+            : `No cumple: ${n > 3 ? `${n} defectuosas ≥ 4 (número de rechazo)` : ''}${n > 3 && brix < 11 ? ' y ' : ''}${brix < 11 ? `${fmt(brix, 1)} °Brix < 11` : ''}. La decisión se toma con el número de aceptación del plan, no con el porcentaje.`,
         },
         {
           type: 'choice',
@@ -373,6 +386,7 @@ export const STATIONS = [
       const batch = pick([150, 200, 240, 300, 360, 420]);
       const kgLent = batch * 0.45;
       const rac = Math.floor((batch * 1000) / 60);
+      const paq = Math.floor((batch * 1000) / 500);
       return [
         {
           type: 'number',
@@ -389,6 +403,14 @@ export const STATIONS = [
           tol: 0.005,
           unit: 'raciones',
           explain: `${batch} kg = ${fmt(batch * 1000, 0)} g → ${fmt(batch * 1000, 0)} / 60 = ${fmt(rac, 0)} raciones.`,
+        },
+        {
+          type: 'number',
+          q: `El guiso se envasa en paquetes de 500 g (8 raciones). ¿Cuántos paquetes completos llena el batch de ${batch} kg?`,
+          answer: paq,
+          tol: 0.001,
+          unit: 'paquetes',
+          explain: `${fmt(batch * 1000, 0)} g / 500 g = ${fmt(paq, 0)} paquetes. Cada uno lleva 8 × 60 = 480 g de raciones más un excedente que cubre la tolerancia de llenado.`,
         },
         {
           type: 'choice',
@@ -472,18 +494,45 @@ export const STATIONS = [
     careers: [ALIM],
     pos: [14.4, -4.6],
     intro:
-      'La envasadora forma, llena y sella los paquetes de guiso. Hay que controlar el peso y que el rótulo cumpla el Código Alimentario Argentino.',
+      'La envasadora forma, llena y sella los paquetes de 500 g de guiso (8 raciones de 60 g cada uno, con un pequeño excedente). Hay que controlar el peso y que el rótulo cumpla el Código Alimentario Argentino.',
     build: () => {
-      const w = Array.from({ length: 5 }, () => rnd(492, 512));
-      const avg = w.reduce((a, b) => a + b, 0) / 5;
+      // Muestra de 8 paquetes de 500 g. Tolerancia T = 15 g (tabla del reglamento metrológico para 500 g).
+      const scen = pick(['ok', 'ok', 'media', 'unidad']);
+      let w;
+      do {
+        w = Array.from({ length: 8 }, () => rnd(497, 512));
+        if (scen === 'media') w = w.map((x) => x - rnd(8, 12));
+        if (scen === 'unidad') w[rnd(0, 7)] = rnd(470, 483);
+        w = w.map((x) => Math.max(470, x));
+      } while (
+        (scen === 'ok' && (w.reduce((a, b) => a + b, 0) / 8 < 500 || w.some((x) => x < 485))) ||
+        (scen === 'media' && (w.reduce((a, b) => a + b, 0) / 8 >= 500 || w.some((x) => x < 485))) ||
+        (scen === 'unidad' && w.reduce((a, b) => a + b, 0) / 8 < 500)
+      );
+      const avg = w.reduce((a, b) => a + b, 0) / 8;
+      const below = w.filter((x) => x < 485).length;
+      const cumple = avg >= 500 && below === 0;
       return [
         {
           type: 'number',
-          q: `Pesás 5 paquetes de contenido nominal 500 g: ${w.join(' g, ')} g. ¿Cuál es el peso promedio?`,
+          q: `Pesás 8 paquetes de contenido nominal 500 g: ${w.join(' g, ')} g. ¿Cuál es el peso promedio?`,
           answer: avg,
           tol: 0.002,
           unit: 'g',
-          explain: `(${w.join(' + ')}) / 5 = ${fmt(avg, 1)} g.`,
+          explain: `Suma / 8 = ${fmt(avg, 1)} g.`,
+        },
+        {
+          type: 'choice',
+          q: `Criterio del control de contenido neto (simplificado): la media debe ser ≥ 500 g y ningún paquete puede pesar menos de 500 − 15 = 485 g (15 g es la tolerancia para 500 g). Con esta muestra, ¿el lote cumple?`,
+          options: [
+            { t: 'Cumple', ok: cumple },
+            { t: 'No cumple', ok: !cumple },
+          ],
+          explain:
+            (cumple
+              ? `Cumple: media ${fmt(avg, 1)} g ≥ 500 g y ningún paquete < 485 g.`
+              : `No cumple: ${avg < 500 ? `la media (${fmt(avg, 1)} g) es menor a 500 g` : `${below} paquete(s) pesan menos de 485 g aunque la media dé ${fmt(avg, 1)} g`}.`) +
+            ' El promedio solo no alcanza. En el reglamento real de productos premedidos, el tamaño de la muestra y la cantidad de envases fuera de tolerancia que se admiten dependen del tamaño del lote.',
         },
         {
           type: 'choice',
@@ -523,11 +572,11 @@ export const STATIONS = [
     build: () => {
       const m = pick([40, 50, 60, 80, 100, 120]);
       const xi = pick([84, 85, 86, 87]);
-      const xf = pick([8, 10, 12]);
+      const xf = pick([3, 4, 5]);
       const prod = (m * (1 - xi / 100)) / (1 - xf / 100);
       const evap = m - prod;
       const mi = rnd(4.8, 5.2, 3);
-      const loss = rnd(0.35, 0.6, 3);
+      const loss = rnd(0.16, 0.3, 3);
       const hum = (loss / mi) * 100;
       return [
         {
@@ -543,7 +592,7 @@ export const STATIONS = [
         },
         {
           type: 'number',
-          q: `Cargás ${m} kg de manzana fresca con ${xi} % de humedad (base húmeda) y la secás hasta ${xf} %. ¿Cuántos kg de snack obtenés?`,
+          q: `Cargás ${m} kg de manzana fresca con ${xi} % de humedad (base húmeda) y la secás hasta ${xf} % para que quede crocante. ¿Cuántos kg de snack obtenés?`,
           answer: prod,
           tol: 0.02,
           unit: 'kg',
@@ -652,6 +701,7 @@ export const STATIONS = [
       'En las cabinas del panel sensorial se evalúan las sidras y las barritas de orujo. Organizá la prueba.',
     build: () => {
       const n = pick([12, 15, 18, 24, 30]);
+      const kMin = minTriangular(n);
       return [
         {
           type: 'choice',
@@ -671,6 +721,14 @@ export const STATIONS = [
           tol: 0.01,
           unit: 'aciertos',
           explain: `${n} × 1/3 = ${fmt(n / 3)} aciertos.`,
+        },
+        {
+          type: 'number',
+          q: `Con esos ${n} evaluadores, ¿cuántos aciertos como mínimo necesitás para concluir que las sidras son distintas con un nivel de significancia del 5 %?`,
+          answer: kMin,
+          tol: 0,
+          unit: 'aciertos',
+          explain: `Es el menor k tal que P(X ≥ k) ≤ 0,05 con X ~ Binomial(n = ${n}, p = 1/3): k = ${kMin}. Es el valor de las tablas de la prueba triangular (ISO 4120). Esperar ${fmt(n / 3)} por azar no alcanza: hay que superar claramente el azar.`,
         },
         {
           type: 'choice',
@@ -698,6 +756,18 @@ export const STATIONS = [
     },
   },
 ];
+
+// Mínimo de aciertos en una prueba triangular para α = 0,05 (cola superior binomial, p = 1/3)
+export function minTriangular(n, alpha = 0.05) {
+  const p = 1 / 3;
+  const comb = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = (r * (a - b + i)) / i; return r; };
+  for (let k = 0; k <= n; k++) {
+    let tail = 0;
+    for (let j = k; j <= n; j++) tail += comb(n, j) * p ** j * (1 - p) ** (n - j);
+    if (tail <= alpha) return k;
+  }
+  return n + 1;
+}
 
 export function maxPointsFor(station) {
   return station.build().reduce((s, st) => s + POINTS[st.type], 0);
