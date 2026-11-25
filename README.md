@@ -34,7 +34,7 @@ Funciona en el navegador (computadora, tablet o celular), sin instalar nada.
 | Biotecnología | Valorización del orujo en biorreactor (Yx/s, μ, td) | Biotecnología |
 | Panel sensorial | Prueba triangular y escala hedónica | Ambas |
 
-Los valores numéricos se generan al azar cada vez que se abre una tarea, así cada estudiante recibe datos distintos. Cada paso suma puntos completos si se acierta al primer intento y la mitad al segundo. Una tarea se puede repetir para mejorar el puntaje. Al terminar se puede descargar un certificado con el nombre y el puntaje.
+Los valores numéricos se generan al azar cada vez que se abre una tarea, así cada estudiante recibe datos distintos. Una tarea se puede repetir para mejorar el puntaje. Al terminar se puede descargar un certificado con el nombre y el puntaje.
 
 El progreso se guarda en el navegador del dispositivo.
 
