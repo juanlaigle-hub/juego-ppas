@@ -748,7 +748,7 @@ $('certBtn').onclick = () => {
   g.fillText('Ingeniería en Alimentos · Ingeniería en Biotecnología', 800, 790);
   g.fillText(new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), 800, 840);
   g.font = '22px ui-monospace, monospace';
-  g.fillText(`Código de verificación: ${currentSummary().code} · verificable en juanlaigle-hub.github.io/juego-ppas/verificar.html`, 800, 1000);
+  g.fillText(`Código de verificación: ${currentSummary().code} · verificable en verificar.html`, 800, 1000);
   g.font = '70px serif';
   g.fillText('🍎🧪', 800, 930);
   const a = document.createElement('a');

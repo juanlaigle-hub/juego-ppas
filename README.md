@@ -2,9 +2,16 @@
 
 Juego educativo en 3D, en primera persona, ambientado en la **Planta Piloto de Alimentos Sociales** de la Universidad Nacional de Río Negro (Villa Regina). Los y las estudiantes recorren la planta y completan tareas de **Ingeniería en Alimentos** e **Ingeniería en Biotecnología** que suman puntos.
 
-**Jugar:** https://juanlaigle-hub.github.io/juego-ppas/
-
 Funciona en el navegador (computadora, tablet o celular), sin instalar nada.
+
+## Cómo jugar
+
+Son archivos estáticos, así que alcanza con servir la carpeta y abrir `index.html`:
+
+```bash
+python3 -m http.server 8765
+# abrir http://localhost:8765/
+```
 
 ## Controles
 
@@ -44,7 +51,7 @@ Reintentos: las preguntas de dos opciones tienen un solo intento. En las de cuat
 
 1. Al terminar (o desde la pausa), cada estudiante toca **Resultado para el docente**. Se copia y se descarga un texto con su puntaje, el detalle de cada paso y un **código de verificación**.
 2. El estudiante lo entrega por el aula virtual o un formulario.
-3. El docente pega uno o varios resultados en **[verificar.html](https://juanlaigle-hub.github.io/juego-ppas/verificar.html)**. La página indica si cada código es válido, muestra qué tareas le cuestan más al grupo y descarga una planilla CSV.
+3. El docente pega uno o varios resultados en **[`verificar.html`](verificar.html)** (servido igual que el juego). La página indica si cada código es válido, muestra qué tareas le cuestan más al grupo y descarga una planilla CSV.
 
 El código dificulta modificar el resultado a mano, pero no es infalible: todo corre en el navegador del estudiante. Sirve para evaluación formativa, no para un examen con nota.
 
@@ -64,4 +71,4 @@ node tests/partida.mjs
 ## Notas
 
 - La disposición de los equipos es una recreación libre inspirada en información pública de la planta (mezcladoras, tornillos elevadores, pulmones, tanques dosificadores de aceite y envasadoras de la línea de secos; planta de sidra; laboratorio). Las fórmulas y especificaciones son ejemplos didácticos.
-- Hecho con [Three.js](https://threejs.org) (licencia MIT, incluido en `lib/`). Sin dependencias de compilación: son archivos estáticos servidos por GitHub Pages.
+- Hecho con [Three.js](https://threejs.org) (licencia MIT, incluido en `lib/`). Sin dependencias de compilación: son archivos estáticos que se pueden publicar en cualquier hosting.
